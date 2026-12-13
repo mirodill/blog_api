@@ -53,3 +53,29 @@ test('requires Supabase in production when local storage is not explicitly selec
     { message: /SUPABASE_URL and SUPABASE_SECRET_KEY/ }
   );
 });
+
+test('preserves the Supabase authorization header when uploading an image', async () => {
+  process.env.STORAGE_DRIVER = 'supabase';
+  process.env.SUPABASE_URL = 'https://authorization-test.supabase.co';
+  process.env.SUPABASE_SECRET_KEY = 'test-secret-key';
+
+  const originalFetch = globalThis.fetch;
+  let authorization;
+  globalThis.fetch = async (_input, init) => {
+    authorization = new Headers(init?.headers).get('authorization');
+    return new Response(JSON.stringify({ Key: 'projects/test.png' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  };
+
+  try {
+    await uploadProjectImage({
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      mimetype: 'image/png'
+    });
+    assert.equal(authorization, 'Bearer test-secret-key');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

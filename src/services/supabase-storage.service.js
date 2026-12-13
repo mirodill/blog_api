@@ -76,12 +76,6 @@ const uploadLocalProjectImage = async (file, imageType) => {
   };
 };
 
-const fetchWithSecretKey = (input, init = {}) => {
-  const headers = new Headers(init.headers);
-  headers.delete('authorization');
-  return globalThis.fetch(input, { ...init, headers });
-};
-
 const getConfig = () => {
   const { SUPABASE_URL: supabaseUrl, SUPABASE_SECRET_KEY: secretKey } = process.env;
   const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'project-images';
@@ -127,9 +121,6 @@ const getStorageBucket = () => {
         env: {
           url: config.url,
           secretKeys: { default: config.secretKey }
-        },
-        supabaseOptions: {
-          global: { fetch: fetchWithSecretKey }
         }
       });
     } catch (error) {
