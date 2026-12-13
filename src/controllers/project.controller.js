@@ -1,6 +1,6 @@
 import slugify from 'slugify';
 import Project from '../models/project.model.js';
-import { deleteProjectImage, uploadProjectImage } from '../services/cloudinary.service.js';
+import { deleteProjectImage, uploadProjectImage } from '../services/supabase-storage.service.js';
 
 const parseBoolean = (value) => value === true || value === 'true';
 const parseList = (value) => Array.isArray(value) ? value.filter(Boolean) : typeof value === 'string' ? value.split(',').map((item) => item.trim()).filter(Boolean) : [];
@@ -12,14 +12,14 @@ const parseBuiltWith = (value) => {
   return [];
 };
 
-const cleanupProjectImage = async (publicId) => {
-  if (!publicId) return null;
+const cleanupProjectImage = async (storagePath) => {
+  if (!storagePath) return null;
   try {
-    await deleteProjectImage(publicId);
+    await deleteProjectImage(storagePath);
     return null;
   } catch (error) {
-    console.error(`Cloudinary image cleanup failed for ${publicId}: ${error.message}`);
-    return 'Project saved, but its previous Cloudinary image could not be deleted.';
+    console.error(`Supabase Storage image cleanup failed for ${storagePath}: ${error.message}`);
+    return 'Project saved, but its previous Supabase Storage image could not be deleted.';
   }
 };
 
@@ -57,12 +57,12 @@ export const createProject = async (req, res) => {
       github_url: github_url || null,
       live_url: live_url || null,
       image: uploadedImage?.url || null,
-      image_public_id: uploadedImage?.publicId || null
+      image_storage_path: uploadedImage?.storagePath || null
     });
 
     res.status(201).json({ success: true, data: project });
   } catch (error) {
-    const cleanupWarning = await cleanupProjectImage(uploadedImage?.publicId);
+    const cleanupWarning = await cleanupProjectImage(uploadedImage?.storagePath);
     res.status(error.statusCode || 500).json({
       success: false,
       message: cleanupWarning ? `${error.message} ${cleanupWarning}` : error.message
@@ -114,7 +114,7 @@ export const updateProject = async (req, res) => {
     if (req.file) uploadedImage = await uploadProjectImage(req.file);
     const removeImage = parseBoolean(body.remove_image) && !uploadedImage;
     const image = uploadedImage?.url || (removeImage ? null : current.image);
-    const imagePublicId = uploadedImage?.publicId || (removeImage ? null : current.image_public_id);
+    const imageStoragePath = uploadedImage?.storagePath || (removeImage ? null : current.image_storage_path);
 
     const project = await Project.update(req.params.id, {
       title,
@@ -137,16 +137,16 @@ export const updateProject = async (req, res) => {
       github_url: body.github_url ?? current.github_url,
       live_url: body.live_url ?? current.live_url,
       image,
-      image_public_id: imagePublicId
+      image_storage_path: imageStoragePath
     });
     projectSaved = true;
 
-    const warning = current.image_public_id && current.image_public_id !== imagePublicId
-      ? await cleanupProjectImage(current.image_public_id)
+    const warning = current.image_storage_path && current.image_storage_path !== imageStoragePath
+      ? await cleanupProjectImage(current.image_storage_path)
       : null;
     res.json({ success: true, data: project, ...(warning ? { warning } : {}) });
   } catch (error) {
-    const cleanupWarning = projectSaved ? null : await cleanupProjectImage(uploadedImage?.publicId);
+    const cleanupWarning = projectSaved ? null : await cleanupProjectImage(uploadedImage?.storagePath);
     res.status(error.statusCode || 500).json({
       success: false,
       message: cleanupWarning ? `${error.message} ${cleanupWarning}` : error.message
@@ -160,7 +160,7 @@ export const deleteProject = async (req, res) => {
     if (!current) return res.status(404).json({ success: false, message: 'Project topilmadi' });
     const deleted = await Project.delete(req.params.id);
     if (!deleted) return res.status(404).json({ success: false, message: 'Project topilmadi' });
-    const warning = await cleanupProjectImage(current.image_public_id);
+    const warning = await cleanupProjectImage(current.image_storage_path);
     res.json({
       success: true,
       message: "Project o'chirildi",
