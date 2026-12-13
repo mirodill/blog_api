@@ -1,14 +1,14 @@
 import pool from '../config/db.js';
 
 class Project {
-  static async create({ title, slug, short_description, description, category, made_at, built_with, features, status, featured, published, order_index, start_date, end_date, documentation_url, figma_url, youtube_url, github_url, live_url }) {
+  static async create({ title, slug, short_description, description, image, image_public_id, category, made_at, built_with, features, status, featured, published, order_index, start_date, end_date, documentation_url, figma_url, youtube_url, github_url, live_url }) {
     const query = `
       INSERT INTO projects
-        (title, slug, short_description, description, category, made_at, built_with, features, status, featured, published, order_index, start_date, end_date, documentation_url, figma_url, youtube_url, github_url, live_url)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        (title, slug, short_description, description, image, image_public_id, category, made_at, built_with, features, status, featured, published, order_index, start_date, end_date, documentation_url, figma_url, youtube_url, github_url, live_url)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
       RETURNING *`;
     const { rows } = await pool.query(query, [
-      title, slug, short_description, description, category, made_at, built_with || [], features || [], status, featured, published,
+      title, slug, short_description, description, image || null, image_public_id || null, category, made_at, built_with || [], features || [], status, featured, published,
       order_index || 0, start_date, end_date, documentation_url, figma_url, youtube_url, github_url, live_url
     ]);
     return rows[0];
@@ -58,7 +58,7 @@ class Project {
 
   static async update(id, data) {
     const fields = [
-      'title', 'slug', 'short_description', 'description', 'category', 'made_at', 'built_with', 'features', 'status', 'featured', 'published', 'order_index', 'start_date', 'end_date', 'documentation_url', 'figma_url', 'youtube_url', 'github_url', 'live_url'
+      'title', 'slug', 'short_description', 'description', 'image', 'image_public_id', 'category', 'made_at', 'built_with', 'features', 'status', 'featured', 'published', 'order_index', 'start_date', 'end_date', 'documentation_url', 'figma_url', 'youtube_url', 'github_url', 'live_url'
     ];
     const values = fields.map((field) => data[field]);
     values.push(id);

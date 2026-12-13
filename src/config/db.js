@@ -43,6 +43,7 @@ export const initializeDatabase = async () => {
       short_description TEXT,
       description TEXT NOT NULL,
       image TEXT,
+      image_public_id TEXT,
       category VARCHAR(150),
       status VARCHAR(30) NOT NULL DEFAULT 'draft',
       featured BOOLEAN NOT NULL DEFAULT FALSE,
@@ -54,6 +55,8 @@ export const initializeDatabase = async () => {
   `);
   await pool.query(`
     ALTER TABLE projects
+      ADD COLUMN IF NOT EXISTS image TEXT,
+      ADD COLUMN IF NOT EXISTS image_public_id TEXT,
       ADD COLUMN IF NOT EXISTS made_at VARCHAR(150),
       ADD COLUMN IF NOT EXISTS built_with TEXT[] NOT NULL DEFAULT '{}',
       ADD COLUMN IF NOT EXISTS features TEXT[] NOT NULL DEFAULT '{}',

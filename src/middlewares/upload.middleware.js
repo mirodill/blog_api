@@ -1,22 +1,28 @@
 import multer from 'multer';
 
-// 1. Rasmni diskka emas, RAM (xotira)ga vaqtincha yuklash tartibi
 const storage = multer.memoryStorage();
+const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
-// 2. Faqat rasm ekanligini tekshirish
 const fileFilter = (req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) {
-        cb(null, true);
-    } else {
-        cb(new Error('Faqat rasm fayllarini yuklash mumkin!'), false);
-    }
+  if (allowedTypes.has(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Choose a JPG, PNG, WebP, or GIF image.'));
+  }
 };
 
-// 3. Multer sozlamalari
 const upload = multer({ 
-    storage: storage, 
-    fileFilter: fileFilter,
-    limits: { fileSize: 2 * 1024 * 1024 } // Base64 uchun 2MB limit tavsiya etiladi
+  storage,
+  fileFilter,
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 }
 });
 
-export default upload;
+export const parseProjectImage = (req, res, next) => {
+  upload.single('image')(req, res, (error) => {
+    if (error) {
+      const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      return res.status(status).json({ success: false, message: error.message });
+    }
+    next();
+  });
+};
