@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createAdminClient } from '@supabase/server/core';
 
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
 const IMAGE_TYPES = {
@@ -21,15 +22,21 @@ const IMAGE_TYPES = {
 };
 
 const createError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
+let adminClient;
+let adminClientUrl;
+let adminClientSecretKey;
+
+const fetchWithSecretKey = (input, init = {}) => {
+  const headers = new Headers(init.headers);
+  headers.delete('authorization');
+  return globalThis.fetch(input, { ...init, headers });
+};
 
 const getConfig = () => {
-  const { SUPABASE_URL: supabaseUrl } = process.env;
-  const secretKey = process.env.SUPABASE_SECRET_KEY;
-  const legacyServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const apiKey = secretKey || legacyServiceRoleKey;
+  const { SUPABASE_URL: supabaseUrl, SUPABASE_SECRET_KEY: secretKey } = process.env;
   const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'project-images';
 
-  if (!supabaseUrl || !apiKey) {
+  if (!supabaseUrl || !secretKey) {
     throw createError('Supabase Storage is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY on the backend.', 503);
   }
 
@@ -56,39 +63,47 @@ const getConfig = () => {
   }
 
   return {
-    baseUrl: parsedUrl.toString().replace(/\/+$/, ''),
-    apiKey,
-    useBearerAuthorization: !apiKey.startsWith('sb_secret_'),
+    url: parsedUrl.toString().replace(/\/+$/, ''),
+    secretKey,
     bucket
   };
 };
 
-const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/');
+const getStorageBucket = () => {
+  const config = getConfig();
+  if (!adminClient || config.url !== adminClientUrl || config.secretKey !== adminClientSecretKey) {
+    try {
+      adminClient = createAdminClient({
+        env: {
+          url: config.url,
+          secretKeys: { default: config.secretKey }
+        },
+        supabaseOptions: {
+          global: { fetch: fetchWithSecretKey }
+        }
+      });
+    } catch (error) {
+      throw createError(`Supabase admin client initialization failed: ${error.message}`, 500);
+    }
+    adminClientUrl = config.url;
+    adminClientSecretKey = config.secretKey;
+  }
 
-const storageHeaders = (apiKey, contentType, useBearerAuthorization) => ({
-  apikey: apiKey,
-  ...(useBearerAuthorization ? { Authorization: `Bearer ${apiKey}` } : {}),
-  ...(contentType ? { 'Content-Type': contentType } : {})
-});
+  return adminClient.storage.from(config.bucket);
+};
 
-const readResponse = async (response) => response.json().catch(() => ({}));
-
-const requestStorage = async (url, options, action) => {
-  let response;
+const requestStorage = async (request, action) => {
+  let result;
   try {
-    response = await fetch(url, {
-      ...options,
-      signal: AbortSignal.timeout(30_000)
-    });
+    result = await request();
   } catch (error) {
+    if (error.statusCode) throw error;
     throw createError(`Supabase Storage ${action} request failed: ${error.message}`, 502);
   }
-
-  const result = await readResponse(response);
-  if (!response.ok) {
-    throw createError(result.message || result.error || `Supabase Storage ${action} failed (HTTP ${response.status}).`, 502);
+  if (result.error) {
+    throw createError(result.error.message || `Supabase Storage ${action} failed.`, 502);
   }
-  return result;
+  return result.data;
 };
 
 export const uploadProjectImage = async (file) => {
@@ -101,24 +116,19 @@ export const uploadProjectImage = async (file) => {
     throw createError('The uploaded file is not a supported image or its content does not match its file type.', 400);
   }
 
-  const { baseUrl, apiKey, useBearerAuthorization, bucket } = getConfig();
   const storagePath = `projects/${randomUUID()}.${imageType.extension}`;
-  const objectUrl = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodePath(storagePath)}`;
+  const bucket = getStorageBucket();
+  await requestStorage(() => bucket.upload(storagePath, file.buffer, {
+    cacheControl: '31536000',
+    contentType: file.mimetype,
+    upsert: false
+  }), 'upload');
 
-  await requestStorage(objectUrl, {
-    method: 'POST',
-    headers: {
-      ...storageHeaders(apiKey, file.mimetype, useBearerAuthorization),
-      'cache-control': 'max-age=31536000',
-      'x-upsert': 'false'
-    },
-    body: file.buffer
-  }, 'upload');
-
-  return {
-    url: `${baseUrl}/storage/v1/object/public/${encodeURIComponent(bucket)}/${encodePath(storagePath)}`,
-    storagePath
-  };
+  const { data } = bucket.getPublicUrl(storagePath);
+  if (!data.publicUrl) {
+    throw createError('Supabase Storage did not return a public image URL.', 502);
+  }
+  return { url: data.publicUrl, storagePath };
 };
 
 export const deleteProjectImage = async (storagePath) => {
@@ -132,14 +142,5 @@ export const deleteProjectImage = async (storagePath) => {
     throw createError('Project image storage path is invalid.', 400);
   }
 
-  const { baseUrl, apiKey, useBearerAuthorization, bucket } = getConfig();
-  const bucketUrl = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}`;
-
-  await requestStorage(bucketUrl, {
-    method: 'DELETE',
-    headers: {
-      ...storageHeaders(apiKey, 'application/json', useBearerAuthorization)
-    },
-    body: JSON.stringify({ prefixes: [storagePath] })
-  }, 'delete');
+  await requestStorage(() => getStorageBucket().remove([storagePath]), 'delete');
 };
