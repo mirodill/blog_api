@@ -123,7 +123,7 @@ export const updateProject = async (req, res) => {
       description: body.description ?? current.description,
       category: body.category ?? current.category,
       made_at: body.made_at ?? current.made_at,
-      built_with: body.built_with ?? current.built_with ?? [],
+      built_with: body.built_with === undefined ? current.built_with ?? [] : parseBuiltWith(body.built_with),
       status: body.status ?? current.status,
       featured: body.featured === undefined ? current.featured : parseBoolean(body.featured),
       published: body.published === undefined ? current.published : parseBoolean(body.published),
