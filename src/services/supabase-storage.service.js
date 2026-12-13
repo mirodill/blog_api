@@ -23,11 +23,14 @@ const IMAGE_TYPES = {
 const createError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
 const getConfig = () => {
-  const { SUPABASE_URL: supabaseUrl, SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey } = process.env;
+  const { SUPABASE_URL: supabaseUrl } = process.env;
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
+  const legacyServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const apiKey = secretKey || legacyServiceRoleKey;
   const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'project-images';
 
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw createError('Supabase Storage is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY on the backend.', 503);
+  if (!supabaseUrl || !apiKey) {
+    throw createError('Supabase Storage is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY on the backend.', 503);
   }
 
   let parsedUrl;
@@ -54,16 +57,17 @@ const getConfig = () => {
 
   return {
     baseUrl: parsedUrl.toString().replace(/\/+$/, ''),
-    serviceRoleKey,
+    apiKey,
+    useBearerAuthorization: !apiKey.startsWith('sb_secret_'),
     bucket
   };
 };
 
 const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/');
 
-const storageHeaders = (serviceRoleKey, contentType) => ({
-  apikey: serviceRoleKey,
-  Authorization: `Bearer ${serviceRoleKey}`,
+const storageHeaders = (apiKey, contentType, useBearerAuthorization) => ({
+  apikey: apiKey,
+  ...(useBearerAuthorization ? { Authorization: `Bearer ${apiKey}` } : {}),
   ...(contentType ? { 'Content-Type': contentType } : {})
 });
 
@@ -97,14 +101,14 @@ export const uploadProjectImage = async (file) => {
     throw createError('The uploaded file is not a supported image or its content does not match its file type.', 400);
   }
 
-  const { baseUrl, serviceRoleKey, bucket } = getConfig();
+  const { baseUrl, apiKey, useBearerAuthorization, bucket } = getConfig();
   const storagePath = `projects/${randomUUID()}.${imageType.extension}`;
   const objectUrl = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodePath(storagePath)}`;
 
   await requestStorage(objectUrl, {
     method: 'POST',
     headers: {
-      ...storageHeaders(serviceRoleKey, file.mimetype),
+      ...storageHeaders(apiKey, file.mimetype, useBearerAuthorization),
       'cache-control': 'max-age=31536000',
       'x-upsert': 'false'
     },
@@ -128,13 +132,13 @@ export const deleteProjectImage = async (storagePath) => {
     throw createError('Project image storage path is invalid.', 400);
   }
 
-  const { baseUrl, serviceRoleKey, bucket } = getConfig();
+  const { baseUrl, apiKey, useBearerAuthorization, bucket } = getConfig();
   const bucketUrl = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}`;
 
   await requestStorage(bucketUrl, {
     method: 'DELETE',
     headers: {
-      ...storageHeaders(serviceRoleKey, 'application/json')
+      ...storageHeaders(apiKey, 'application/json', useBearerAuthorization)
     },
     body: JSON.stringify({ prefixes: [storagePath] })
   }, 'delete');
