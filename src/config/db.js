@@ -1,6 +1,7 @@
 import pkg from 'pg';
 const { Pool } = pkg;
 import dotenv from 'dotenv';
+import defaultPortfolioContent from './defaultPortfolioContent.js';
 
 dotenv.config();
 
@@ -165,6 +166,17 @@ export const initializeDatabase = async () => {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS portfolio_content (
+      id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      content JSONB NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(
+    'INSERT INTO portfolio_content (id, content) VALUES (1, $1::jsonb) ON CONFLICT (id) DO NOTHING',
+    [JSON.stringify(defaultPortfolioContent)]
+  );
 };
 
 export default pool;

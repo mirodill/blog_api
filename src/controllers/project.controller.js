@@ -18,8 +18,8 @@ const cleanupProjectImage = async (storagePath) => {
     await deleteProjectImage(storagePath);
     return null;
   } catch (error) {
-    console.error(`Supabase Storage image cleanup failed for ${storagePath}: ${error.message}`);
-    return 'Project saved, but its previous Supabase Storage image could not be deleted.';
+    console.error(`Project image cleanup failed for ${storagePath}: ${error.message}`);
+    return 'Project saved, but its previous image could not be deleted from storage.';
   }
 };
 

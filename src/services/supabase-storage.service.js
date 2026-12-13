@@ -1,7 +1,10 @@
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createAdminClient } from '@supabase/server/core';
 
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
+const LOCAL_STORAGE_PREFIX = 'local/';
 const IMAGE_TYPES = {
   'image/jpeg': {
     extension: 'jpg',
@@ -25,6 +28,53 @@ const createError = (message, statusCode) => Object.assign(new Error(message), {
 let adminClient;
 let adminClientUrl;
 let adminClientSecretKey;
+
+const getStorageDriver = () => {
+  const { STORAGE_DRIVER: configuredDriver, SUPABASE_URL: supabaseUrl, SUPABASE_SECRET_KEY: secretKey } = process.env;
+  if (configuredDriver && !['local', 'supabase'].includes(configuredDriver)) {
+    throw createError('STORAGE_DRIVER must be either "local" or "supabase".', 500);
+  }
+  if (configuredDriver) return configuredDriver;
+  if (Boolean(supabaseUrl) !== Boolean(secretKey)) {
+    throw createError('Set both SUPABASE_URL and SUPABASE_SECRET_KEY, or set STORAGE_DRIVER=local.', 503);
+  }
+  if (supabaseUrl && secretKey) return 'supabase';
+  return process.env.NODE_ENV === 'production' ? 'supabase' : 'local';
+};
+
+const getLocalImageUrl = (imagePath) => {
+  const baseUrl = process.env.API_PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`;
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(baseUrl);
+  } catch {
+    throw createError('API_PUBLIC_URL has an invalid format.', 500);
+  }
+  if (
+    !['http:', 'https:'].includes(parsedUrl.protocol)
+    || parsedUrl.username
+    || parsedUrl.password
+    || parsedUrl.pathname !== '/'
+    || parsedUrl.search
+    || parsedUrl.hash
+  ) {
+    throw createError('API_PUBLIC_URL has an invalid format.', 500);
+  }
+  return new URL(`/uploads/${imagePath}`, parsedUrl.origin).toString();
+};
+
+const uploadLocalProjectImage = async (file, imageType) => {
+  const filename = `${randomUUID()}.${imageType.extension}`;
+  const imagePath = `projects/${filename}`;
+  const uploadDirectory = path.resolve(process.cwd(), 'uploads', 'projects');
+  const url = getLocalImageUrl(imagePath);
+  await mkdir(uploadDirectory, { recursive: true });
+  await writeFile(path.join(uploadDirectory, filename), file.buffer, { flag: 'wx' });
+  return {
+    url,
+    storagePath: `${LOCAL_STORAGE_PREFIX}${imagePath}`
+  };
+};
 
 const fetchWithSecretKey = (input, init = {}) => {
   const headers = new Headers(init.headers);
@@ -116,6 +166,8 @@ export const uploadProjectImage = async (file) => {
     throw createError('The uploaded file is not a supported image or its content does not match its file type.', 400);
   }
 
+  if (getStorageDriver() === 'local') return uploadLocalProjectImage(file, imageType);
+
   const storagePath = `projects/${randomUUID()}.${imageType.extension}`;
   const bucket = getStorageBucket();
   await requestStorage(() => bucket.upload(storagePath, file.buffer, {
@@ -133,13 +185,23 @@ export const uploadProjectImage = async (file) => {
 
 export const deleteProjectImage = async (storagePath) => {
   if (!storagePath) return;
+  if (typeof storagePath !== 'string') {
+    throw createError('Project image storage path is invalid.', 400);
+  }
+  const isLocalImage = storagePath.startsWith(LOCAL_STORAGE_PREFIX);
+  const pathPrefix = isLocalImage ? `${LOCAL_STORAGE_PREFIX}projects/` : 'projects/';
   if (
-    typeof storagePath !== 'string'
-    || !storagePath.startsWith('projects/')
+    !storagePath.startsWith(pathPrefix)
     || storagePath.split('/').some((part) => !part || part === '.' || part === '..')
     || storagePath.includes('\\')
   ) {
     throw createError('Project image storage path is invalid.', 400);
+  }
+
+  if (isLocalImage) {
+    const imagePath = storagePath.slice(LOCAL_STORAGE_PREFIX.length);
+    await unlink(path.resolve(process.cwd(), 'uploads', ...imagePath.split('/')));
+    return;
   }
 
   await requestStorage(() => getStorageBucket().remove([storagePath]), 'delete');
