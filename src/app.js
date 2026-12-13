@@ -17,6 +17,7 @@ import contactRoutes from './routes/contact.routes.js';
 import userRoutes from './routes/user.routes.js';
 import reactionRoutes from './routes/reaction.routes.js';
 import viewRoutes from './routes/view.routes.js';
+import analyticsRoutes from './routes/analytics.routes.js';
 import './bot/telegramBot.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -87,6 +88,7 @@ app.use('/api/v1/contact', contactRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/reactions', reactionRoutes);
 app.use('/api/v1/views', viewRoutes);
+app.use('/api/v1/analytics', analyticsRoutes);
 
 // httpServer va io ni eksport qilamiz
 export { app, httpServer, io };

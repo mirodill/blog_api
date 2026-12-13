@@ -156,6 +156,15 @@ export const initializeDatabase = async () => {
       viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS site_analytics_sessions (
+      id VARCHAR(255) PRIMARY KEY,
+      visitor_key VARCHAR(255) NOT NULL,
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
 };
 
 export default pool;
