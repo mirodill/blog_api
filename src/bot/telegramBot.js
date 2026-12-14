@@ -40,7 +40,7 @@ bot.on('contact', async (msg) => {
 
     const phone = msg.contact.phone_number.replace(/\D/g, ''); 
     const otp = Math.floor(10000 + Math.random() * 90000).toString();
-    const expires = new Date(Date.now() + 1 * 60000);
+    const expires = new Date(Date.now() + 5 * 60000);
 
     const telegramUsername = msg.from.username ? `@${msg.from.username}` : `user_${chatId}`;
     const fullName = `${msg.contact.first_name} ${msg.contact.last_name || ''}`.trim();

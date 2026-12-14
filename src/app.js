@@ -29,6 +29,8 @@ const app = express();
 // 1. Ruxsat berilgan manzillar ro'yxati (CORS uchun)
 const allowedOrigins = [
   'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://mavlonov.uz',
   'https://www.mavlonov.uz'
 ];
 
@@ -55,7 +57,7 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: {
-    origin: ['http://localhost:5173', 'https://www.mavlonov.uz'],
+    origin: allowedOrigins,
     methods: ['GET', 'POST'],
     credentials: true
   }
